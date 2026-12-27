@@ -1,0 +1,244 @@
+
+openapi: 3.0.3
+
+info:
+  title: Tomato Live API
+  version: 1.0.0
+  description: Food delivery, rider dispatch and live tracking backend.
+
+servers:
+  - url: http://localhost:3000
+    description: Local development server
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+
+    Order:
+      type: object
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          enum:
+            - PLACED
+            - ACCEPTED
+            - READY
+            - PICKED_UP
+            - DELIVERED
+            - CANCELLED
+        total:
+          type: integer
+
+    Location:
+      type: object
+      required:
+        - lat
+        - lng
+      properties:
+        lat:
+          type: number
+        lng:
+          type: number
+
+    EvaluationActors:
+      type: object
+      required:
+        - riders
+        - restaurants
+        - customers
+      properties:
+        riders:
+          type: integer
+        restaurants:
+          type: integer
+        customers:
+          type: integer
+        near:
+          $ref: "#/components/schemas/Location"
+        rider_capacity:
+          type: integer
+
+security:
+  - bearerAuth: []
+
+paths:
+  /health:
+    get:
+      security: []
+      summary: Health check
+      responses:
+        "200":
+          description: Server healthy
+
+  /api/orders:
+    post:
+      summary: Create an order
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - restaurantId
+                - total
+              properties:
+                restaurantId:
+                  type: string
+                total:
+                  type: integer
+      responses:
+        "201":
+          description: Order created
+        "400":
+          description: Validation error
+        "401":
+          description: Unauthorized
+
+  /api/orders/{id}:
+    get:
+      summary: Get order details
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Order details
+
+  /api/orders/{id}/status:
+    post:
+      summary: Update order status
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  type: string
+      responses:
+        "200":
+          description: Status updated
+
+  /api/orders/{id}/track:
+    get:
+      summary: Subscribe to live order tracking
+      responses:
+        "200":
+          description: Server Sent Events stream
+          content:
+            text/event-stream:
+              schema:
+                type: string
+
+  /api/riders/{id}/location:
+    post:
+      summary: Update rider location
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Location"
+      responses:
+        "200":
+          description: Location updated
+
+  /api/riders/{id}/offers:
+    get:
+      summary: List rider offers
+      responses:
+        "200":
+          description: Rider offers
+
+  /api/riders/{id}/offers/{offerId}/accept:
+    post:
+      summary: Accept a rider offer
+      responses:
+        "200":
+          description: Offer accepted
+
+  /api/payments/webhook:
+    post:
+      security: []
+      summary: Payment provider webhook
+      parameters:
+        - name: X-Signature
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Payment processed
+
+  /api/eval/actors:
+    post:
+      security: []
+      summary: Create evaluation actors
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EvaluationActors"
+      responses:
+        "200":
+          description: Evaluation actors created
+
+  /api/support/ask:
+    post:
+      summary: Ask order support assistant
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                question:
+                  type: string
+                orderId:
+                  type: string
+      responses:
+        "200":
+          description: Grounded support answer
