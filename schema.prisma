@@ -1,0 +1,128 @@
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CUSTOMER
+  RESTAURANT
+  RIDER
+  ADMIN
+}
+
+enum OrderStatus {
+  PLACED
+  ACCEPTED
+  READY
+  PICKED_UP
+  DELIVERED
+  CANCELLED
+}
+
+enum OfferStatus {
+  PENDING
+  ACCEPTED
+  EXPIRED
+  REJECTED
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String?  @unique
+  passwordHash String?
+  role         Role
+  createdAt    DateTime @default(now())
+
+  customerOrders Order[] @relation("CustomerOrders")
+  restaurantOrders Order[] @relation("RestaurantOrders")
+  rider          Rider?
+}
+
+model Rider {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  capacity  Int      @default(2)
+  isOnline  Boolean  @default(false)
+  lastPing  DateTime?
+  lat       Float?
+  lng       Float?
+  user      User     @relation(fields: [userId], references: [id])
+
+  assignedOrders Order[]
+  offers         Offer[]
+
+  @@index([isOnline, lastPing])
+}
+
+model Order {
+  id           String      @id @default(uuid())
+  customerId   String
+  restaurantId String
+  riderId      String?
+  status       OrderStatus @default(PLACED)
+  total        Int
+  paid         Boolean     @default(false)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  customer User @relation("CustomerOrders", fields: [customerId], references: [id])
+  restaurant User @relation("RestaurantOrders", fields: [restaurantId], references: [id])
+  rider Rider? @relation(fields: [riderId], references: [id])
+
+  offers  Offer[]
+  events  OrderEvent[]
+  payment PaymentEvent?
+
+  @@index([status, createdAt])
+  @@index([riderId, status])
+}
+
+model Offer {
+  id        String      @id @default(uuid())
+  orderId   String
+  riderId   String
+  status    OfferStatus @default(PENDING)
+  expiresAt DateTime
+  createdAt DateTime    @default(now())
+
+  order Order @relation(fields: [orderId], references: [id])
+  rider Rider @relation(fields: [riderId], references: [id])
+
+  @@unique([orderId, riderId])
+  @@index([riderId, status])
+  @@index([orderId, status])
+}
+
+model PaymentEvent {
+  id        String   @id
+  orderId   String   @unique
+  amount    Int
+  type      String
+  createdAt DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id])
+}
+
+model OrderEvent {
+  id        String   @id @default(uuid())
+  orderId   String
+  status    String
+  payload   Json
+  createdAt DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id])
+
+  @@index([orderId, createdAt])
+}
+
+model IdempotencyRecord {
+  key       String   @id
+  userId    String
+  orderId   String   @unique
+  createdAt DateTime @default(now())
+}
